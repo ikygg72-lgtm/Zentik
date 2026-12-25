@@ -19,6 +19,18 @@ function formatDuration(value) {
     : `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
+function readRequestBody(req) {
+  const body = req.body;
+  if (body && typeof body === 'object' && !Buffer.isBuffer(body)) return body;
+  if (Buffer.isBuffer(body)) {
+    try { return JSON.parse(body.toString('utf8')); } catch { return {}; }
+  }
+  if (typeof body === 'string') {
+    try { return JSON.parse(body); } catch { return {}; }
+  }
+  return {};
+}
+
 function result(title, creator, items, mediaType = 'video', duration = 0, thumbnail = '') {
   const qualities = (items || [])
     .filter((x) => x && /^https:\/\//i.test(x.url || ''))
@@ -76,12 +88,17 @@ module.exports = async (req, res) => {
     return res.status(405).json({ error: 'Method tidak diizinkan.' });
   }
   try {
-    const url = String(req.body?.url || '').trim();
-    if (!url || url.length > 2048) return res.status(400).json({ error: 'URL TikTok tidak valid.' });
+    const body = readRequestBody(req);
+    const url = String(body.url || req.query?.url || '').trim();
+    if (!url || url.length > 2048) {
+      return res.status(400).json({ error: 'URL TikTok tidak ditemukan. Pastikan request mengirim JSON dengan properti { url: \"https://...\" }.' });
+    }
     let parsed;
     try { parsed = new URL(url); } catch { return res.status(400).json({ error: 'Format URL tidak valid.' }); }
-    if (!['http:', 'https:'].includes(parsed.protocol) || !/(^|\\.)tiktok\\.com$/i.test(parsed.hostname)) {
-      return res.status(400).json({ error: 'Hanya tautan TikTok yang didukung.' });
+    const hostname = parsed.hostname.toLowerCase();
+    const isTikTokHost = hostname === 'tiktok.com' || hostname.endsWith('.tiktok.com');
+    if (!['http:', 'https:'].includes(parsed.protocol) || !isTikTokHost || parsed.username || parsed.password) {
+      return res.status(400).json({ error: `Hanya tautan TikTok yang didukung. Host diterima: tiktok.com dan subdomain-nya; host diterima saat ini: ${hostname || 'tidak diketahui'}.` });
     }
 
     const errors = [];
