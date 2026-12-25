@@ -2238,12 +2238,21 @@
         const response = await fetch(requestUrl, fetchOptions);
 
         if (!response.ok) {
+          let serverMessage = '';
+          try {
+            const errorPayload = await response.json();
+            serverMessage = typeof errorPayload?.error === 'string' ? errorPayload.error :
+              (typeof errorPayload?.message === 'string' ? errorPayload.message : '');
+          } catch {
+            try { serverMessage = (await response.text()).slice(0, 300); } catch { /* ignore empty error body */ }
+          }
           return {
             success: false,
             configured: true,
             code: 'HTTP_ERROR',
+            status: response.status,
             url,
-            message: `Permintaan gagal diproses oleh server (HTTP ${response.status}).`,
+            message: serverMessage || `Permintaan gagal diproses oleh server (HTTP ${response.status}).`,
           };
         }
 
